@@ -1,0 +1,743 @@
+/* All styling for the Animator app. Its code only attaches class names.
+
+   The interface is achromatic, in a dark and a light version: plain panes, slightly
+   raised sheets for the code and the drawing, and ink. The only colour on the page
+   is the drawing itself. */
+
+@import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: dark;
+  --paper: #18191c;    /* the panes behind everything */
+  --sheet: #202125;    /* the editor and the drawing's canvas */
+  --ink: #e6e7e9;      /* text and controls */
+  --graphite: #989da5; /* secondary text and idle icons */
+  --hairline: #2f3136; /* dividers and the canvas edge */
+  --wash: #2a2c30;     /* hover backgrounds */
+  --error: #ff8a80;
+  --shadow: rgb(0 0 0 / 0.35);
+  /* The code editor; see editor_ffi.mjs. */
+  --strong: #ffffff;   /* keywords and types */
+  --string: #b4b9c0;
+  --comment: #989da5;
+  --faint: #868b93;    /* line numbers */
+  --track: #767c85;    /* slider tracks and control edges */
+  --line: #26272b;     /* the current line */
+  --selection: #2c3341;
+  --thumb: #43464c;    /* scrollbars */
+
+  --sans: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+:root:has(.app.light) {
+  color-scheme: light;
+  --paper: #f1f2f4;
+  --sheet: #ffffff;
+  --ink: #1f2328;
+  --graphite: #5c636d;
+  --hairline: #d9dce1;
+  --wash: #e4e6ea;
+  --error: #b42318;
+  --shadow: rgb(0 0 0 / 0.14);
+  --strong: #000000;
+  --string: #4f5761;
+  --comment: #5c636d;
+  --faint: #686f79;
+  --track: #7b828c;
+  --line: #f4f5f7;
+  --selection: #d9e4f5;
+  --thumb: #c3c8cf;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html {
+  background: var(--paper);
+  scrollbar-width: thin;
+  scrollbar-color: var(--thumb) transparent;
+}
+.code-col * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+button { transition: background-color 120ms, color 120ms; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+
+/* The opening, drawn over the page; see intro_ffi.mjs. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100vw;
+  height: 100vh;
+  color: #18191c; /* what it's drawn on: --paper, which isn't known yet */
+  pointer-events: none;
+}
+.intro.light { color: #f1f2f4; }
+
+/* ── Layout: two columns ─────────────────────────────────────────────────── */
+
+.app {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* Left column: the code editor on a sheet, with the drawing menu laid over
+   the title in its header. */
+.code-col {
+  position: relative;
+  width: 40%;
+  min-width: 320px;
+  max-width: 680px;
+  flex-shrink: 0;
+  display: flex;
+  background: var(--sheet);
+  border-right: 1px solid var(--hairline);
+}
+
+/* The code column stays in the DOM when collapsed, so CodeMirror keeps its
+   state; hiding it gives the right column the full width. */
+.app.code-hidden .code-col { display: none; }
+
+/* An icon-only button: no chrome until it's hovered. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  background: transparent;
+  color: var(--graphite);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.icon-btn:hover:enabled { background: var(--wash); color: var(--ink); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ── Code panel (left column) ───────────────────────────────────────────── */
+
+.code-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+/* The editor's own title is replaced by the drawing menu (below), which
+   names the code being edited. */
+.code-title { visibility: hidden; }
+/* The same icon as "Show code" has, in place of the provided one. */
+.code-header .icon-btn { font-size: 0; }
+.code-header .icon-btn::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 3h11v10h-11zM6.500 3v10'/%3E%3C/svg%3E");
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 3h11v10h-11zM6.500 3v10'/%3E%3C/svg%3E");
+}
+
+/* The drawing menu, which names the code below it. It sits over the editor
+   header's title and reads as a title, with a small chevron to show that it
+   opens. */
+.drawings {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.code-col > .drawings {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  z-index: 2;
+  height: 55px;
+  max-width: calc(100% - 64px);
+}
+.drawing-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  padding: 6px 28px 6px 8px;
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238d929a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5 8 10l3.5-3.5'/%3E%3C/svg%3E")
+    no-repeat right 8px center / 14px;
+  color: var(--ink);
+  border: none;
+  border-radius: 6px;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  field-sizing: content;
+  cursor: pointer;
+}
+.drawing-select option { background: var(--sheet); color: var(--ink); }
+.drawing-select:hover { background-color: var(--wash); }
+
+/* Wrapper holding the editor. */
+.code-editor-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+/* CodeMirror mount node: grows to fill the panel. */
+.code-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--sheet);
+}
+.code-editor .cm-editor { width: 100%; height: 100%; }
+/* The line that an error is on; see error_line_ffi.mjs. */
+.code-editor .cm-line.cm-error-line {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  box-shadow: inset 2px 0 var(--error);
+}
+
+/* Collapsible reference of the built-ins available to draw functions. */
+.reference {
+  border-top: 1px solid var(--hairline);
+  max-height: 45%;
+  overflow: auto;
+}
+.reference-summary {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  background: var(--sheet);
+  list-style: none;
+  cursor: pointer;
+  color: var(--graphite);
+  font-weight: 500;
+  user-select: none;
+}
+.reference-summary::-webkit-details-marker { display: none; }
+.reference-summary::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 4.5 10 8l-3.500 3.500'/%3E%3C/svg%3E");
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 4.5 10 8l-3.500 3.500'/%3E%3C/svg%3E");
+}
+.reference[open] .reference-summary::before { transform: rotate(90deg); }
+.reference[open] .reference-summary { color: var(--ink); }
+.reference-summary:hover { color: var(--ink); }
+.reference-summary:focus-visible { outline-offset: -2px; }
+.reference-body { padding: 4px 16px 20px; }
+.reference-group + .reference-group { margin-top: 20px; }
+.reference-group-title {
+  color: var(--ink);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.reference-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+}
+.reference-sig {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+}
+.reference-desc { color: var(--graphite); font-size: 13px; text-wrap: pretty; }
+.reference-desc code { color: var(--ink); font-family: var(--mono); font-size: 12px; }
+
+/* ── Animation area (right column) ──────────────────────────────────────── */
+
+/* The right column: the canvas above its playback controls. */
+.anim-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* What can be done with the drawing, in line with the code's header. */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  flex-shrink: 0;
+  padding: 0 12px;
+}
+.top-start, .top-end { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.top-end { flex-shrink: 0; margin-left: auto; }
+
+/* A button with an icon and its name. */
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tool-btn:hover:enabled { background: var(--wash); }
+.tool-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* Shown on a canvas with nothing on it. */
+.empty {
+  grid-area: 1 / 1;
+  z-index: 1;
+  max-width: 280px;
+  color: var(--graphite);
+  text-align: center;
+  pointer-events: none;
+}
+
+.canvas-area {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0 16px;
+  container-type: size;
+}
+
+/* A centred square that fits the (possibly non-square) animation area. Give your
+   <canvas> this class, so that drawings aren't stretched. Its raised sheet shows
+   the edges of the drawing's world. */
+.canvas {
+  grid-area: 1 / 1; /* the sketch canvas lies over the animation */
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  background: var(--sheet);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+
+/* The latest parse or evaluation error, pinned to the bottom of the drawing. */
+.error {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 3; /* over the game and its card */
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 48px));
+  max-height: 40%;
+  overflow: auto;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--error) 9%, var(--sheet));
+  border: 1px solid color-mix(in srgb, var(--error) 40%, var(--sheet));
+  box-shadow: 0 6px 24px var(--shadow);
+  border-radius: 8px;
+  color: var(--error);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Not over the buttons of the game's card. */
+.canvas-area:has(.game-end) .error { top: 28px; bottom: auto; }
+
+/* ── Sketching ──────────────────────────────────────────────────────────── */
+
+/* Drawn on over the animation, which shows through faintly for tracing. */
+.sketch-canvas {
+  z-index: 1;
+  background: color-mix(in srgb, var(--sheet) 80%, transparent);
+  color: var(--ink);
+  cursor: crosshair;
+  touch-action: none;
+}
+.sketch-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.sketch-hint { min-width: 6.5em; color: var(--graphite); }
+.text-btn {
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.text-btn:hover:enabled { background: var(--wash); }
+.text-btn:disabled { color: var(--graphite); opacity: 0.6; cursor: default; }
+.text-btn.primary:enabled { background: var(--ink); color: var(--paper); font-weight: 500; }
+
+/* ── Ink Run ────────────────────────────────────────────────────────────── */
+
+.game-canvas { z-index: 1; touch-action: none; cursor: crosshair; }
+.game-canvas:focus-visible { outline: 1px solid var(--track); outline-offset: 0; }
+.sketch-canvas:focus-visible { outline: none; }
+.game-bar { gap: 16px; }
+.stat { font-weight: 500; font-variant-numeric: tabular-nums; }
+.stat-label { margin-right: 6px; color: var(--graphite); font-weight: 400; }
+.game-end {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px var(--shadow);
+  text-wrap: pretty;
+  pointer-events: none; /* a click on the card reaches the game */
+}
+.game-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 24px;
+  margin-bottom: 8px;
+}
+/* One of three, in a single well. */
+.difficulties {
+  display: flex;
+  padding: 2px;
+  background: var(--wash);
+  border-radius: 8px;
+}
+.difficulties button { padding: 4px 10px; color: var(--graphite); }
+.difficulties button:hover { color: var(--ink); }
+.difficulties button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 500;
+}
+.game-end strong { font-size: 18px; font-weight: 600; }
+.game-end p { margin-top: 4px; color: var(--graphite); }
+.game-end p.game-start { color: var(--ink); font-weight: 500; }
+.game-end button { margin-top: 10px; pointer-events: auto; }
+.game-end .difficulties button { margin-top: 0; }
+.game-end:has(.game-head > :only-child) { padding-right: 24px; }
+
+/* ── Exporting and sharing ──────────────────────────────────────────────── */
+
+.share { position: relative; display: flex; }
+.share-backdrop { position: fixed; inset: 0; z-index: 3; }
+.share-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--sheet);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px var(--shadow);
+}
+.share-menu .text-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+.share-menu svg { color: var(--graphite); }
+.recording { color: var(--error); }
+
+/* A short message, which disappears by itself. */
+.notice {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 48px);
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 8px;
+}
+
+/* ── Playback controls (under the drawing) ──────────────────────────────── */
+
+/* As wide as the drawing, which is as tall as the window allows, unless that's too
+   narrow for them. */
+.controls {
+  align-self: center;
+  flex-shrink: 0;
+  width: min(100% - 32px, max(100vh - 128px, 760px));
+  container-type: inline-size;
+}
+.controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  min-height: 72px;
+  padding: 12px 0;
+}
+.transport { display: flex; align-items: center; gap: 4px; }
+/* Wide enough for either name, so that nothing moves when it changes. */
+.transport .tool-btn:first-child { width: 88px; background: var(--wash); font-weight: 500; }
+.transport .tool-btn:first-child:hover { background: var(--hairline); }
+.sliders { display: flex; align-items: center; gap: 10px 24px; }
+.control-group { display: flex; align-items: center; gap: 4px; }
+.control-group .control-value { min-width: 1.9em; }
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.control-label { color: var(--graphite); }
+.control-value {
+  min-width: 2.7em;
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* How many times mirror mode repeats the drawing. */
+.dial {
+  width: 40px;
+  height: 40px;
+  margin: -4px 0;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dial:active { cursor: grabbing; }
+.dial:hover { background: var(--wash); }
+.dial svg { display: block; pointer-events: none; }
+.dial-tick { fill: var(--track); }
+.dial-tick.on { fill: var(--ink); }
+.dial-spoke { stroke: var(--ink); stroke-width: 1.75; stroke-linecap: round; }
+.sweep[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.sweep:disabled { opacity: 0.35; cursor: default; }
+
+/* This can be "limited to 4", over two lines. */
+.mirror .control-value { min-width: 1.9em; max-width: 3.6em; line-height: 1.15; text-align: right; }
+
+/* Range sliders: a thin track, which is ink where it's filled, and a solid thumb. */
+.control input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 96px;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+  /* Where the thumb's middle is. */
+  --start: calc(7px + (100% - 14px) * var(--from, 0));
+  --end: calc(7px + (100% - 14px) * var(--to, 0));
+  --filled: linear-gradient(
+    to right,
+    var(--track) var(--start),
+    var(--ink) var(--start) var(--end),
+    var(--track) var(--end)
+  );
+}
+.control input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--filled);
+  border-radius: 1px;
+}
+.control input[type="range"]::-moz-range-track {
+  height: 2px;
+  background: var(--filled);
+  border-radius: 1px;
+}
+.control input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  background: var(--ink);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+}
+.control input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+}
+.control input[type="range"]:focus-visible { outline-offset: 4px; }
+
+/* Less room: the sliders get a row of their own, and on a phone a row each. */
+@container (max-width: 800px) {
+  .control input[type="range"] { width: 72px; }
+  .sliders { column-gap: 20px; }
+}
+@container (max-width: 730px) {
+  .controls-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 10px 0 12px;
+  }
+  .sliders { display: contents; }
+  .control.mirror { grid-area: 1 / 2; justify-self: end; }
+  .sliders > .control:not(.mirror), .control-group .control { flex: 1; min-width: 0; }
+  .control input[type="range"] { flex: 1; width: 100%; min-width: 0; }
+}
+@container (max-width: 520px) {
+  .controls-row { grid-template-columns: auto 1fr; column-gap: 10px; }
+  .control-group, .sliders > .control:not(.mirror) { grid-column: 1 / -1; }
+  .control-label { min-width: 3em; }
+  .control.mirror .control-label { min-width: 0; }
+}
+@container (max-width: 326px) {
+  .control.mirror { grid-area: auto / 1 / auto / -1; justify-self: start; }
+}
+@media (pointer: coarse) {
+  .control input[type="range"] { height: 32px; }
+}
+
+/* ── Narrow screens: stack the code above the drawing ───────────────────── */
+
+@media (max-width: 760px), (max-width: 900px) and (orientation: portrait) {
+  .app { flex-direction: column; }
+  .code-col {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 45vh;
+    border-right: none;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .tool-btn { gap: 4px; padding: 0 6px; }
+  /* The drawing menu gets a row of its own. */
+  .app.code-hidden .top-bar {
+    flex-wrap: wrap;
+    gap: 4px;
+    height: auto;
+    padding: 8px 12px;
+  }
+  .app.code-hidden .top-start { flex-basis: 100%; }
+  .sketch-hint { display: none; }
+  .game-bar { gap: 10px; }
+  /* Each number under its name, which leaves room for long ones. */
+  .stat { display: flex; flex-direction: column; line-height: 1.25; }
+  .stat-label { margin: 0; font-size: 12px; }
+  .game-end { padding: 8px 12px; font-size: 12px; }
+  .game-end strong { font-size: 14px; }
+  .game-head { margin-bottom: 4px; }
+  .difficulties button { padding: 3px 8px; }
+}
+
+/* ── Short windows and large text: scroll rather than squeeze ───────────── */
+
+@media (max-width: 760px), (max-width: 900px) and (orientation: portrait) {
+  html { overflow: auto; }
+  body { height: auto; overflow: visible; }
+  .app { width: 100%; height: auto; min-height: 100vh; }
+  .code-col { height: max(45vh, 220px); }
+  .anim-col { flex: none; }
+  /* A definite height, which the canvas's size depends on. */
+  .canvas-area { flex: none; height: max(260px, calc(55vh - 190px)); }
+  .app.code-hidden .canvas-area { height: max(260px, calc(100vh - 240px)); }
+  /* Room for the game's card under the canvas, kept for the whole game so that the canvas
+     stays in place. */
+  .canvas-area:has(.game-canvas) {
+    height: calc(max(260px, 55vh - 190px) + 168px);
+    padding-bottom: 168px;
+  }
+  .app.code-hidden .canvas-area:has(.game-canvas) {
+    height: calc(max(260px, 100vh - 240px) + 168px);
+  }
+}
+/* A tablet has room for the controls in one row. */
+@media (min-width: 761px) and (max-width: 900px) and (orientation: portrait) {
+  html { scrollbar-width: none; } /* a scrollbar appearing would shrink the canvas */
+  .canvas-area { height: max(260px, 55vh - 130px); }
+  .app.code-hidden .canvas-area { height: max(260px, 100vh - 180px); }
+  .canvas-area:has(.game-canvas) { height: calc(max(260px, 55vh - 130px) + 168px); }
+  .app.code-hidden .canvas-area:has(.game-canvas) {
+    height: calc(max(260px, 100vh - 180px) + 168px);
+  }
+}
+/* On a tall screen with the code hidden, some of that room is there already. */
+@media (max-width: 900px) and (max-aspect-ratio: 3 / 5) {
+  .app.code-hidden .canvas-area:has(.game-canvas) {
+    place-items: start center;
+    height: max(260px, 100vh - 240px, 100vw + 152px);
+    padding-bottom: 0;
+  }
+}
+/* On a short screen, the card goes beside the canvas, which is a 244px square. */
+@media (max-width: 760px) and (min-width: 520px) and (max-height: 480px) {
+  .canvas-area:has(.game-canvas),
+  .app.code-hidden .canvas-area:has(.game-canvas) {
+    place-items: center start;
+    height: 260px;
+    padding-bottom: 0;
+  }
+  .game-end {
+    top: 50%;
+    bottom: auto;
+    left: 276px;
+    right: 16px;
+    transform: translateY(-50%);
+    width: auto;
+    max-width: none;
+  }
+}
+@media (min-width: 761px) and (max-height: 480px) {
+  html { overflow: auto; }
+  body { height: auto; overflow: visible; }
+  .app { height: 480px; }
+}
+
+@media (max-width: 380px) {
+  .top-bar { padding: 0 6px; }
+  .top-end { gap: 0; }
+  .tool-btn { padding: 0 5px; font-size: 13px; }
+}
