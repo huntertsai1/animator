@@ -4,7 +4,7 @@
    raised sheets for the code and the drawing, and ink. The only colour on the page
    is the drawing itself. */
 
-/* The fonts load from index.html, without holding up the app. */
+@import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
 
 :root {
   color-scheme: dark;
